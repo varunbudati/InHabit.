@@ -1,3 +1,4 @@
+
 import * as THREE from "three";
 import { OrbitControls } from 'jsm/controls/OrbitControls.js';
 
@@ -85,282 +86,150 @@ function handleWindowResize () {
 window.addEventListener('resize', handleWindowResize, false);
 
 
-document.addEventListener('DOMContentLoaded', () => {
-  const chatboxWrapper = document.getElementById('chatbox-wrapper');
+const API_BASE = 'http://localhost:8000';
+
+document.addEventListener('DOMContentLoaded', async () => {
   const messageBox = document.getElementById('message-box');
   const messageInput = document.getElementById('messageInput');
   const sendButton = document.getElementById('sendButton');
-
+  const clearButton = document.getElementById('clearButton');
+  const mapContainer = document.getElementById('map-container');
   const mapSearchInput = document.getElementById('map-search-input');
   const mapSearchBtn = document.getElementById('map-search-btn');
 
-  mapSearchBtn.addEventListener('click', () => {
-    const searchQuery = mapSearchInput.value.trim();
-    if (searchQuery) {
-      updateMapLocation(searchQuery);
-    }
-  });
+  let map;
+  let currentLocation;
+  let mapboxToken = '';
 
-  mapSearchInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') {
-      const searchQuery = mapSearchInput.value.trim();
-      if (searchQuery) {
-        updateMapLocation(searchQuery);
-      }
+  // The Mapbox token is provided by the backend /config endpoint.
+  try {
+    const res = await fetch(`${API_BASE}/config`);
+    const cfg = await res.json();
+    mapboxToken = cfg.mapboxToken || '';
+  } catch (error) {
+    console.warn('Could not load /config from the backend:', error.message);
+  }
+  if (mapboxToken) {
+    mapboxgl.accessToken = mapboxToken;
+  } else {
+    console.warn('No Mapbox token configured. Set MAPBOX_TOKEN on the backend to enable the map.');
+  }
+
+  function showMap() {
+    if (!mapboxToken) {
+      console.warn('Map unavailable: MAPBOX_TOKEN is not set.');
+      return;
     }
-  });
+    mapContainer.style.display = 'block';
+    if (!map) {
+      map = new mapboxgl.Map({
+        container: 'map',
+        style: 'mapbox://styles/mapbox/dark-v11',
+        center: [-80.413, 37.29],
+        zoom: 9
+      });
+    }
+    if (currentLocation) {
+      map.flyTo({ center: currentLocation, zoom: 14 });
+      new mapboxgl.Marker().setLngLat(currentLocation).addTo(map);
+    }
+  }
+
+  function hideMap() {
+    mapContainer.style.display = 'none';
+  }
 
   function updateMapLocation(location) {
-    const mapboxClient = mapboxSdk({ accessToken: mapboxgl.accessToken });
+    if (!mapboxToken) return;
+    const mapboxClient = mapboxSdk({ accessToken: mapboxToken });
     mapboxClient.geocoding
-      .forwardGeocode({
-        query: location,
-        limit: 1
-      })
+      .forwardGeocode({ query: location, limit: 1 })
       .send()
       .then(response => {
         const match = response.body.features[0];
         if (match) {
           currentLocation = match.center;
-          map.flyTo({
-            center: currentLocation,
-            zoom: 14
-          });
-          new mapboxgl.Marker().setLngLat(currentLocation).addTo(map);
+          if (map) {
+            map.flyTo({ center: currentLocation, zoom: 14 });
+            new mapboxgl.Marker().setLngLat(currentLocation).addTo(map);
+          }
         }
-      });
+      })
+      .catch(error => console.error('Geocoding error:', error));
   }
 
-  if (!chatboxWrapper) {
-    console.error('Chatbox wrapper not found in the DOM');
-    return;
-  }
-
-  if (!messageBox) {
-    console.error('Message box not found in the DOM');
-    return;
-  }
-
-  if (!messageInput) {
-    console.error('Message input not found in the DOM');
-    return;
-  }
-
-  if (!sendButton) {
-    console.error('Send button not found in the DOM');
-    return;
-  }
-
-  sendButton.addEventListener('click', () => {
-    if (messageInput.value.trim().length > 0) {
-      sendMessage(messageInput.value.trim());
-    }
-  });
-
-  messageInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter' && messageInput.value.trim().length > 0) {
-      sendMessage(messageInput.value.trim());
-    }
-  });
-
-  
-
-mapboxgl.accessToken = 'your_api_key_here';
-
-let map;
-let currentLocation;
-
-document.getElementById('show-map-btn').addEventListener('click', showMap);
-document.getElementById('close-map-btn').addEventListener('click', hideMap);
-
-function showMap() {
-    document.getElementById('map-container').style.display = 'block';
-    if (!map) {
-        map = new mapboxgl.Map({
-            container: 'map',
-            style: 'mapbox://styles/mapbox/dark-v11',
-            center: [-80.413940, 37.229572],  //Coordinates to zoom or change
-            zoom: 15
-        });
-    }
-    if (currentLocation) {
-        map.flyTo({
-            center: currentLocation,
-            zoom: 17
-        });
-        new mapboxgl.Marker().setLngLat(currentLocation).addTo(map);
-    }
-}
-
-function hideMap() {
-    document.getElementById('map-container').style.display = 'none';
-}
-
-async function sendMessage(message) {
-    displayMessage(message, 'user');
-    
-    try {
-        const response = await fetch('http://localhost:8000/analyze', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ message }),
-        });
-
-        const data = await response.json();
-        displayMessage(data.response, 'bot');
-        
-        
-        const locationMatch = message.match(/in\s+(.+)/i);
-        if (locationMatch) {
-            const location = locationMatch[1];
-            updateMapLocation(location);
-        }
-    } catch (error) {
-        console.error('Error:', error);
-        displayMessage('Sorry, an error occurred.', 'bot');
-    }
-}
-
-function updateMapLocation(location) {
-    const mapboxClient = mapboxSdk({ accessToken: mapboxgl.accessToken });
-    mapboxClient.geocoding
-        .forwardGeocode({
-            query: location,
-            limit: 1
-        })
-        .send()
-        .then(response => {
-            const match = response.body.features[0];
-            if (match) {
-                currentLocation = match.center;
-                document.getElementById('show-map-btn').style.display = 'block';
-            }
-        });
-}
-
-function displayMessage(message, sender) {
-    const messageElement = document.createElement('div');
-    messageElement.classList.add('message', sender);
-    
-    if (sender === 'bot') {
-        
-        let formattedMessage = message.replace(/\n/g, '<br>');
-        formattedMessage = formattedMessage.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        messageElement.innerHTML = formattedMessage;
-    } else {
-        messageElement.textContent = message;
-    }
-    
-    document.getElementById('message-box').appendChild(messageElement);
-    messageElement.scrollIntoView({ behavior: 'smooth' });
-}
-
-
-
-  async function fetchResponse(message) {
-    try {
-      console.log('Sending message:', message);
-      const response = await fetch('http://localhost:8000/analyze', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ message }),
-      });
-      
-      console.log('Response status:', response.status);
-      const responseText = await response.text();
-      console.log('Response text:', responseText);
-  
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}, response: ${responseText}`);
-      }
-      
-      const data = JSON.parse(responseText);
-      if (data.error) {
-        throw new Error(data.error);
-      }
-      displayMessage(data.response, 'bot');
-      
-      
-      if (data.coordinates) {
-        console.log('Coordinates:', data.coordinates);
-
-      }
-    } catch (error) {
-      console.error('Error details:', error);
-      displayMessage(`Sorry, I encountered an error. Details: ${error.message}`, 'bot');
-    }
-  }
-
-  async function sendMessage(message) {
-    displayMessage(message, 'user');
-    
-    try {
-      const response = await fetch('http://localhost:8000/analyze', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ message }),
-      });
-  
-      const data = await response.json();
-      displayMessage(data.response, 'bot');
-    } catch (error) {
-      console.error('Error:', error);
-      displayMessage('Sorry, an error occurred.', 'bot');
-    }
-  }
-  
   function displayMessage(message, sender) {
     const messageElement = document.createElement('div');
     messageElement.classList.add('message', sender);
-    
+
     if (sender === 'bot') {
-      
       let formattedMessage = message.replace(/\n/g, '<br>');
       formattedMessage = formattedMessage.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
       messageElement.innerHTML = formattedMessage;
     } else {
       messageElement.textContent = message;
     }
-    
-    document.getElementById('message-box').appendChild(messageElement);
+
+    messageBox.appendChild(messageElement);
     messageElement.scrollIntoView({ behavior: 'smooth' });
   }
-  
-  
-  document.getElementById('clearButton').addEventListener('click', async () => {
+
+  async function sendMessage(message) {
+    displayMessage(message, 'user');
+
     try {
-      await fetch('http://localhost:8000/clear', { method: 'POST' });
-      document.getElementById('message-box').innerHTML = '';
+      const response = await fetch(`${API_BASE}/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || `HTTP ${response.status}`);
+      }
+      displayMessage(data.response, 'bot');
+
+      const locationMatch = message.match(/in\s+(.+)/i);
+      if (locationMatch) {
+        updateMapLocation(locationMatch[1]);
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      displayMessage(`Sorry, an error occurred: ${error.message}`, 'bot');
+    }
+  }
+
+  function submitInput() {
+    const message = messageInput.value.trim();
+    if (message) {
+      messageInput.value = '';
+      sendMessage(message);
+    }
+  }
+
+  sendButton.addEventListener('click', submitInput);
+  messageInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') submitInput();
+  });
+
+  clearButton.addEventListener('click', async () => {
+    try {
+      await fetch(`${API_BASE}/clear`, { method: 'POST' });
+      messageBox.innerHTML = '';
     } catch (error) {
       console.error('Error clearing conversation:', error);
     }
   });
-  
 
-  document.getElementById('sendButton').addEventListener('click', () => {
-    const messageInput = document.getElementById('messageInput');
-    const message = messageInput.value.trim();
-    if (message) {
-      sendMessage(message);
-      messageInput.value = '';
-    }
+  document.getElementById('show-map-btn').addEventListener('click', showMap);
+  document.getElementById('close-map-btn').addEventListener('click', hideMap);
+
+  function searchMap() {
+    const query = mapSearchInput.value.trim();
+    if (query) updateMapLocation(query);
+  }
+  mapSearchBtn.addEventListener('click', searchMap);
+  mapSearchInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') searchMap();
   });
-  
-  
-  document.getElementById('messageInput').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') {
-      const message = e.target.value.trim();
-      if (message) {
-        sendMessage(message);
-        e.target.value = '';
-      }
-    }
-  });
-  
 });
