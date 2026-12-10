@@ -1,18 +1,28 @@
 Virginia Tech Hackathon 2024
-![Control-V](https://github.com/user-attachments/assets/63b71fd2-863a-42d2-8303-0fdc9bf814a8)
-![Control-V (1)](https://github.com/user-attachments/assets/9060b754-de3c-456a-9e56-caae15438dec)
-![Control-V (2)](https://github.com/user-attachments/assets/0513e2eb-0588-47a6-acde-5ad2b0395c38)
 
-Navigate Your Next Neighborhood with INHABIT! —it's our promise to revolutionize how you find your ideal place to live. 
+## Setup and run
 
-INHABIT is an AI-powered platform that combines intelligent chatbot technology with interactive mapping to guide you through the complex process of choosing a neighborhood. Whether you're a student looking for a vibrant community, a family searching for the best schools, or a professional seeking the perfect work-life balance, INHABIT personalizes your search.
+1. Create a virtual environment and install the backend dependencies (Python 3.12+):
 
-Our advanced AI analyzes your specific needs—budget, lifestyle preferences, and must-have amenities—and cross-references them with comprehensive neighborhood data. We provide insights on everything from local culture and safety to nearby parks and public transportation.
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate        # macOS/Linux: source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
 
-But we don't just give you data; we help you interpret it. Our interactive map feature allows you to visualize and explore potential areas, while our chatbot offers conversational, context-aware guidance every step of the way.
+2. Copy `.env.example` to `.env` and fill in:
+   - `GROQ_API_KEY`: your Groq API key (required for chat).
+   - `MAPBOX_TOKEN`: a Mapbox public token (`pk.`), served to the frontend through `GET /config`. Without it the chat works and the map is disabled.
 
-With INHABIT, you're not just finding a place to live—you're discovering a community that fits your life. We turn the overwhelming task of relocating into an exciting journey of discovery. Navigate Your Next Neighborhood with INHABIT, and turn your ideal living situation from a dream into a GPS coordinate.
+3. Start the backend from the repo root:
 
+   ```
+   uvicorn app:app --app-dir backend --port 8000
+   ```
+
+4. Open http://localhost:8000/ in a browser. The backend serves the `frontend/` folder. The frontend talks to the API at `http://localhost:8000`, so if you serve `frontend/` with another static server, keep the backend on port 8000.
+
+API: `POST /analyze` (`{"message": "..."}`), `POST /clear` (reset the conversation), `GET /config`.
 
 Members: 
    - Mridula Thulasiraman

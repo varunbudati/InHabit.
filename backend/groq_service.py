@@ -1,12 +1,21 @@
 import json
 import re
+from pathlib import Path
+
 from groq import Groq
 from config import GROQ_API_KEY
 
+HISTORY_FILE = Path(__file__).resolve().parent / 'conversation_history.json'
+
+
+class MissingApiKeyError(RuntimeError):
+    pass
+
+
 class GroqService:
     def __init__(self):
-        self.client = Groq(api_key=GROQ_API_KEY)
-        self.history_file = 'conversation_history.json'
+        self.client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
+        self.history_file = HISTORY_FILE
         self.initialize_history()
 
     def initialize_history(self):
@@ -22,8 +31,10 @@ class GroqService:
             json.dump(self.history, f)
 
     def get_completion(self, messages):
+        if self.client is None:
+            raise MissingApiKeyError("GROQ_API_KEY is not set. Add it to .env or the environment.")
         completion = self.client.chat.completions.create(
-            model="llama3-8b-8192",
+            model="llama-3.1-8b-instant",
             messages=messages,
             temperature=0.7,
             max_tokens=1024,
@@ -52,7 +63,12 @@ class GroqService:
             Use bullet points for lists and keep paragraphs short for readability."""}
         ] + self.history
 
-        ai_response = self.get_completion(messages)
+        try:
+            ai_response = self.get_completion(messages)
+        except Exception:
+            self.history.pop()
+            self.save_history()
+            raise
 
         formatted_response = self.format_response(ai_response)
 
